@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e5eff">
+<title>Camiones Uruapan</title>
+<style>
+  :root{
+    --pri:#1e5eff; --pri-osc:#1442b8; --pri-suave:#e8efff;
+    --verde:#12a150; --rojo:#e5484d; --ambar:#f5a524;
+    --fondo:#f4f6fa; --tarjeta:#ffffff; --texto:#0f172a; --gris:#64748b; --gris2:#94a3b8; --borde:#e2e8f0;
+    --sombra:0 10px 30px rgba(15,23,42,.12);
+    --radio:20px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--texto);background:var(--fondo)}
+  button{font:inherit;cursor:pointer;color:inherit}
+  .pantalla{display:none;height:100dvh;width:100%}
+  .pantalla.activa{display:flex}
+
+  /* ================= MENÚ PRINCIPAL ================= */
+  #inicio{flex-direction:column;justify-content:space-between;padding:calc(28px + env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom));
+    background:radial-gradient(120% 70% at 50% 0%,#3d7bff 0%,var(--pri) 45%,var(--pri-osc) 100%);color:#fff;overflow-y:auto}
+  .hero{text-align:center;margin-top:4vh}
+  .hero .logo{width:96px;height:96px;margin:0 auto 18px;border-radius:30px;background:rgba(255,255,255,.16);
+    display:grid;place-items:center;font-size:54px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+  .hero h1{margin:0;font-size:30px;letter-spacing:-.5px}
+  .hero p{margin:8px 0 0;font-size:16px;opacity:.88}
+  .pregunta{font-size:15px;font-weight:600;opacity:.9;margin:0 0 12px 4px}
+  .opcion{display:flex;align-items:center;gap:16px;width:100%;padding:18px;border:none;border-radius:var(--radio);
+    background:#fff;color:var(--texto);text-align:left;box-shadow:var(--sombra);margin-bottom:14px;transition:transform .12s}
+  .opcion:active{transform:scale(.97)}
+  .opcion .ico{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;font-size:30px;flex-shrink:0}
+  .opcion .ico.u{background:var(--pri-suave)} .opcion .ico.c{background:#e7f8ee}
+  .opcion b{display:block;font-size:19px}
+  .opcion small{display:block;font-size:14px;color:var(--gris);margin-top:2px}
+  .opcion .flecha{margin-left:auto;font-size:22px;color:var(--gris2)}
+  .pie{text-align:center;font-size:12px;opacity:.75}
+
+  /* ================= APP ================= */
+  #app{flex-direction:column;position:relative}
+  header{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;gap:10px;
+    padding:calc(10px + env(safe-area-inset-top)) 12px 10px;pointer-events:none}
+  header>*{pointer-events:auto}
+  .btn-circ{width:44px;height:44px;border-radius:50%;border:none;background:#fff;box-shadow:var(--sombra);font-size:20px;display:grid;place-items:center}
+  .titulo{flex:1;background:#fff;border-radius:22px;padding:7px 14px;box-shadow:var(--sombra);min-width:0}
+  .titulo b{display:block;font-size:16px}
+  .titulo small{display:block;font-size:12px;color:var(--gris);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #estadoGPS{border:none;border-radius:22px;padding:0 12px;height:44px;font-size:12px;font-weight:600;background:#fff;box-shadow:var(--sombra);white-space:nowrap}
+  #estadoGPS.prueba{background:#fff4dc;color:#8a5a00}
+  #estadoGPS.ok{background:#e3f7eb;color:#0b7a3b}
+
+  #mapaWrap{position:relative;flex:1;min-height:0}
+  #map{position:absolute;inset:0}
+  .flot{position:absolute;right:12px;z-index:4;display:flex;flex-direction:column;gap:10px;bottom:18px}
+
+  /* Hoja inferior */
+  .hoja{position:relative;z-index:6;margin-top:-22px;background:var(--tarjeta);border-radius:24px 24px 0 0;
+    box-shadow:0 -8px 30px rgba(15,23,42,.14);padding:6px 16px calc(14px + env(safe-area-inset-bottom));max-height:56dvh;overflow-y:auto}
+  .asa{display:block;margin:0 auto 6px;width:100%;border:none;background:none;padding:6px 0}
+  .asa::before{content:"";display:block;margin:0 auto;width:44px;height:5px;border-radius:5px;background:var(--borde)}
+  .hoja.min .extra{display:none}
+  .vista{display:none;flex-direction:column;gap:12px}
+  .vista.activa{display:flex}
+  .etq{font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase;letter-spacing:.6px;margin:2px 0 -4px 2px}
+
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 4px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex-shrink:0;display:flex;align-items:center;gap:7px;border:1.5px solid var(--borde);background:#fff;border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600}
+  .chip .punto{width:10px;height:10px;border-radius:50%}
+  .chip.sel{color:#fff;border-color:transparent}
+  .chip.sel .punto{background:#fff!important}
+
+  /* Tarjeta principal (próximo camión) */
+  .principal{display:flex;gap:14px;align-items:center;background:var(--fondo);border-radius:var(--radio);padding:14px}
+  .reloj{width:84px;height:84px;flex-shrink:0;border-radius:22px;background:var(--pri);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+  .reloj b{font-size:34px;letter-spacing:-1px}
+  .reloj small{font-size:12px;opacity:.9;margin-top:4px}
+  .principal .info{min-width:0;flex:1}
+  .principal .t1{font-size:17px;font-weight:700}
+  .badge{display:inline-block;font-size:12px;font-weight:700;color:#fff;border-radius:8px;padding:3px 8px;margin:6px 0 4px}
+  .linea{font-size:13px;color:var(--gris);margin-top:3px}
+  .linea b{color:var(--texto)}
+
+  .lista{display:flex;flex-direction:column;gap:6px}
+  .fila-bus{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;border:1px solid var(--borde)}
+  .fila-bus .punto{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+  .fila-bus .txt{flex:1;font-size:14px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fila-bus .txt small{color:var(--gris)}
+  .fila-bus .min{font-weight:800;font-size:15px}
+  .nota{font-size:12px;color:var(--gris);margin:0;line-height:1.4}
+
+  /* Chofer */
+  .estado-serv{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--gris)}
+  .estado-serv .led{width:10px;height:10px;border-radius:50%;background:var(--gris2)}
+  .estado-serv.on{color:var(--verde)} .estado-serv.on .led{background:var(--verde);box-shadow:0 0 0 4px rgba(18,161,80,.2)}
+  .form{display:flex;gap:10px}
+  .form>div{flex:1}
+  .form>div:last-child{flex:.6}
+  label{font-size:13px;font-weight:600;color:var(--gris)}
+  select,input{width:100%;padding:13px 12px;border:1.5px solid var(--borde);border-radius:14px;font-size:16px;background:#fff;margin-top:5px;color:var(--texto)}
+  select:focus,input:focus{outline:none;border-color:var(--pri)}
+  .btn-serv{width:100%;padding:17px;border:none;border-radius:18px;background:var(--verde);color:#fff;font-size:18px;font-weight:800;box-shadow:0 8px 20px rgba(18,161,80,.3)}
+  .btn-serv.activo{background:var(--rojo);box-shadow:0 8px 20px rgba(229,72,77,.3)}
+  .parada-card{background:linear-gradient(135deg,var(--pri),var(--pri-osc));color:#fff;border-radius:var(--radio);padding:16px}
+  .parada-card small{opacity:.85;font-size:13px}
+  .parada-card b{display:block;font-size:22px;margin:4px 0}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat{background:var(--fondo);border-radius:16px;padding:12px 6px;text-align:center}
+  .stat b{display:block;font-size:20px}
+  .stat small{font-size:12px;color:var(--gris)}
+
+  /* ================= PINES DEL MAPA ================= */
+  .pin-bus{display:flex;flex-direction:column;align-items:center;transform:translateY(6px)}
+  .pin-bus .cara{width:34px;height:34px;border-radius:50%;background:#fff;border:3px solid;display:grid;place-items:center;font-size:17px;box-shadow:0 3px 8px rgba(0,0,0,.3)}
+  .pin-bus .num{font-size:10px;font-weight:800;color:#fff;border-radius:8px;padding:1px 6px;margin-top:-6px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+  .pin-bus .prox{display:none;font-size:10px;font-weight:700;color:#fff;background:#0f172a;border-radius:8px;padding:2px 6px;margin-top:3px;white-space:nowrap}
+  .pin-bus.con-eta .prox:not(:empty){display:block}
+  .pin-bus.vivo .cara{animation:latido 1.2s infinite}
+  .pin-yo{width:20px;height:20px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 7px rgba(26,115,232,.22);transform:translateY(50%)}
+  .pin-yo.prueba{background:var(--ambar);box-shadow:0 0 0 7px rgba(245,165,36,.28)}
+  .pin-parada{display:flex;align-items:center;gap:4px;background:#fff;border-radius:10px;padding:3px 8px 3px 5px;font-size:11px;font-weight:700;
+    box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap;transform:translateY(50%)}
+  .pin-parada span{font-size:13px}
+  @keyframes latido{50%{transform:scale(1.15)}}
+
+  #toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translate(-50%,-160%);background:#0f172a;color:#fff;
+    padding:12px 16px;border-radius:14px;font-size:14px;max-width:92vw;width:max-content;z-index:50;transition:transform .3s;text-align:center;box-shadow:var(--sombra)}
+  #toast.ver{transform:translate(-50%,0)}
+
+  #girar{display:none;position:fixed;inset:0;background:var(--pri);color:#fff;z-index:100;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:18px}
+  @media (orientation:landscape) and (max-height:500px){ #girar{display:flex} }
+  @media (min-width:700px){ .hoja{max-width:520px;margin-left:auto;margin-right:auto;width:100%} }
+</style>
+</head>
+<body>
+
+<!-- ================= MENÚ PRINCIPAL ================= -->
+<div id="inicio" class="pantalla activa">
+  <div class="hero">
+    <div class="logo">🚌</div>
+    <h1>Camiones Uruapan</h1>
+    <p>Sabe cuándo llega tu camión</p>
+  </div>
+  <div>
+    <p class="pregunta">¿Cómo vas a usar la app?</p>
+    <button class="opcion" onclick="abrir('usuario')">
+      <span class="ico u">🧍</span>
+      <span><b>Soy pasajero</b><small>Ve los camiones y cuánto tardan</small></span>
+      <span class="flecha">›</span>
+    </button>
+    <button class="opcion" onclick="abrir('chofer')">
+      <span class="ico c">🧑‍✈️</span>
+      <span><b>Soy chofer</b><small>Comparte tu unidad mientras manejas</small></span>
+      <span class="flecha">›</span>
+    </button>
+  </div>
+  <div class="pie">Versión de prueba · Uruapan, Michoacán</div>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="app" class="pantalla">
+  <header>
+    <button class="btn-circ" onclick="volver()" aria-label="Volver">←</button>
+    <div class="titulo"><b id="titulo">Pasajero</b><small id="subtitulo">Camiones cerca de ti</small></div>
+    <button id="estadoGPS" onclick="toggleSimulacion()" title="Cambiar entre ubicación simulada y GPS real">GPS…</button>
+  </header>
+
+  <div id="mapaWrap">
+    <div id="map"></div>
+    <div class="flot">
+      <button class="btn-circ" onclick="verTodo()" title="Ver toda la ciudad">🗺️</button>
+      <button class="btn-circ" onclick="centrarEnMi()" title="Mi ubicación">📍</button>
+    </div>
+  </div>
+
+  <section class="hoja" id="hoja">
+    <button class="asa" onclick="$('hoja').classList.toggle('min')" aria-label="Mostrar u ocultar detalles"></button>
+
+    <!-- ===== Vista PASAJERO ===== -->
+    <div class="vista" id="vistaUsuario">
+      <div class="chips extra" id="chipsRutas"></div>
+
+      <div class="principal">
+        <div class="reloj" id="reloj"><b id="relojMin">–</b><small>min</small></div>
+        <div class="info">
+          <div class="t1" id="pTitulo">Buscando camiones…</div>
+          <span class="badge" id="pBadge" style="display:none"></span>
+          <div class="linea" id="pParada"></div>
+          <div class="linea" id="pCaminar"></div>
+        </div>
+      </div>
+
+      <div class="extra" id="bloqueSig">
+        <div class="etq">Después vienen</div>
+        <div class="lista" id="listaSig" style="margin-top:10px"></div>
+      </div>
+      <p class="nota extra" id="notaUsuario"></p>
+    </div>
+
+    <!-- ===== Vista CHOFER ===== -->
+    <div class="vista" id="vistaChofer">
+      <div class="estado-serv" id="estadoServ"><span class="led"></span><span id="estadoServTxt">Fuera de servicio</span></div>
+      <div class="form extra">
+        <div>
+          <label for="rutaChofer">Ruta</label>
+          <select id="rutaChofer" onchange="cambiarRutaChofer()"></select>
+        </div>
+        <div>
+          <label for="unidad">Unidad</label>
+          <input id="unidad" inputmode="numeric" placeholder="Ej. 15">
+        </div>
+      </div>
+      <button class="btn-serv" id="btnServicio" onclick="toggleServicio()">▶ Iniciar servicio</button>
+      <div class="parada-card">
+        <small>Próxima parada importante</small>
+        <b id="stParada">–</b>
+        <small id="stParadaSub">Inicia el servicio para verla</small>
+      </div>
+      <div class="stats extra">
+        <div class="stat"><b id="stTiempo">00:00</b><small>En servicio</small></div>
+        <div class="stat"><b id="stKm">0.0</b><small>Km</small></div>
+        <div class="stat"><b id="stVel">–</b><small>Km/h</small></div>
+      </div>
+      <p class="nota extra">Mientras no haya choferes conectados, los camiones son simulados. Tu unidad reemplaza a una simulada de tu ruta.
+        Con <b>🧪 Simulado</b> activo, la unidad avanza sola. (Por ahora se comparte solo en este navegador: abre otra pestaña como pasajero para verla.)</p>
+    </div>
+  </section>
+</div>
+
+<div id="toast"></div>
+<div id="girar"><div style="font-size:56px">📱</div><p>Gira tu celular a vertical para usar la app</p></div>
+
+<script>
+/* =========================================================
+   CONFIGURACIÓN
+   ========================================================= */
+const API_KEY = "AIzaSyAoBVSqVm-em3FPYrurL8c3huX-JdstDmo";
+const ITSU    = { lat: 19.4760, lng: -102.0725 };            // TecNM campus Uruapan (ITSU), La Basilia (aprox.)
+const CENTRO  = { lat: 19.4206, lng: -102.0628 };            // Plaza principal (aprox.)
+const LIMITES = { norte: 19.50, sur: 19.35, este: -101.98, oeste: -102.13 };   // zona de Uruapan
+const VEL_PROMEDIO_KMH = 20;
+const CAMINAR_MAX = 800;                                       // metros que aceptas caminar hasta una ruta
+const CLAVE_CHOFER = "camionesUruapan_chofer";
+let simular = true;                                            // true = el pasajero aparece en el ITSU
+
+/* Rutas DE PRUEBA dentro de la mancha urbana (coordenadas aproximadas, no son rutas oficiales).
+   "paradas": paradas importantes; i = índice del punto en "puntos". */
+const RUTAS = [
+  { id:"r5", corto:"ITSU", nombre:"Ruta ITSU · Tec–Centro–Sur", color:"#0891b2", camiones:6, circuito:false,
+    puntos:[[ITSU.lat,ITSU.lng],[19.4513,-102.0747],[19.4369,-102.0713],[CENTRO.lat,CENTRO.lng],
+            [19.4110,-102.0600],[19.3990,-102.0560],[19.3860,-102.0600]],
+    paradas:[{nombre:"ITSU",i:0},{nombre:"La Basilia",i:1},{nombre:"Centro",i:3},{nombre:"ISSSTE",i:5},{nombre:"Soriana Sur",i:6}] },
+  { id:"r1", corto:"1", nombre:"Ruta 1 · Centro–Toreo Bajo", color:"#e11d48", camiones:3, circuito:false,
+    puntos:[[CENTRO.lat,CENTRO.lng],[19.4373,-102.0574],[19.4368,-102.0160],[19.4452,-102.0090]],
+    paradas:[{nombre:"Centro",i:0},{nombre:"IMSS Zona 8",i:1},{nombre:"La Cofradía",i:2},{nombre:"Toreo Bajo",i:3}] },
+  { id:"r2", corto:"2", nombre:"Ruta 2 · Centro–Clínica 81", color:"#16a34a", camiones:3, circuito:false,
+    puntos:[[CENTRO.lat,CENTRO.lng],[19.4160,-102.0560],[19.4135,-102.0465],[19.4110,-102.0340],[19.4081,-102.0220]],
+    paradas:[{nombre:"Centro",i:0},{nombre:"La Mora",i:2},{nombre:"Clínica 81 IMSS",i:4}] },
+  { id:"r3", corto:"3", nombre:"Ruta 3 · Rincón–IMSS 86", color:"#7c3aed", camiones:4, circuito:false,
+    puntos:[[19.4122,-102.0794],[19.4170,-102.0720],[CENTRO.lat,CENTRO.lng],[19.4200,-102.0450],[19.4190,-102.0250],[19.4180,-102.0080]],
+    paradas:[{nombre:"Rincón del Cupatitzio",i:0},{nombre:"Centro",i:2},{nombre:"IMSS Zona 86",i:5}] },
+  { id:"r4", corto:"4", nombre:"Ruta 4 · Circuito Centro", color:"#ea8a00", camiones:3, circuito:true,
+    puntos:[[19.4310,-102.0720],[19.4310,-102.0480],[19.4090,-102.0480],[19.4090,-102.0720],[19.4310,-102.0720]],
+    paradas:[{nombre:"Circuito Norte",i:0},{nombre:"Circuito Oriente",i:1},{nombre:"Circuito Sur",i:2},{nombre:"Circuito Poniente",i:3}] }
+];
+
+/* =========================================================
+   ESTADO
+   ========================================================= */
+let modo = null;                         // "usuario" | "chofer"
+let mapa = null, mapsCargado = false;
+let miPos = null, posReal = null, watchId = null;
+let marcadorYo = null, circuloYo = null, marcadorVivo = null;
+const lineas = {};                       // polylines por ruta
+const buses = [];                        // camiones simulados
+const paradasMk = {};                    // marcadores de paradas por nombre
+let rutaSel = null;                      // null = todas
+let ultimoTick = Date.now();
+let chofer = { activo:false };
+
+const $ = id => document.getElementById(id);
+const rutaPorId = id => RUTAS.find(r => r.id === id);
+
+RUTAS.forEach(r => prepararRuta(r, r.puntos.map(([lat,lng]) => ({lat,lng}))));
+
+/* =========================================================
+   GEOMETRÍA DE RUTAS
+   ========================================================= */
+function prepararRuta(r, path){
+  r.path = path;
+  r.segs = [];
+  let acum = 0;
+  for (let i = 0; i < path.length - 1; i++) {
+    const largo = distancia(path[i], path[i+1]);
+    r.segs.push({ a:path[i], b:path[i+1], ini:acum, largo });
+    acum += largo;
+  }
+  r.largo = acum;
+  r.paradasS = r.paradas.map(pa => {
+    const [lat, lng] = r.puntos[pa.i];
+    return { nombre: pa.nombre, lat, lng, s: proyectar(r, { lat, lng }).s };
+  });
+}
+
+/* "fase" = cuánto ha avanzado el camión en su ciclo (ida y vuelta, o vuelta del circuito) */
+function ciclo(r){ return r.circuito ? r.largo : 2 * r.largo; }
+function faseNorm(r, d){ const C = ciclo(r); return ((d % C) + C) % C; }
+function faseDe(r, s, dir){ return r.circuito || dir >= 0 ? s : 2 * r.largo - s; }
+
+function posicionEnRuta(r, d){
+  let s = faseNorm(r, d);
+  if (!r.circuito && s > r.largo) s = 2 * r.largo - s;      // de regreso
+  for (const g of r.segs) {
+    if (s <= g.ini + g.largo) {
+      const t = g.largo ? (s - g.ini) / g.largo : 0;
+      return { lat: g.a.lat + (g.b.lat - g.a.lat) * t, lng: g.a.lng + (g.b.lng - g.a.lng) * t };
+    }
+  }
+  return r.path[r.path.length - 1];
+}
+
+/* Metros que le faltan (en su sentido de viaje) para llegar al punto s de la ruta */
+function metrosHasta(r, fase, sObj){
+  const C = ciclo(r);
+  const obj = r.circuito ? [sObj] : [sObj, 2 * r.largo - sObj];
+  return Math.min(...obj.map(t => ((t - fase) % C + C) % C));
+}
+
+function proximaParada(r, fase, velMS){
+  let mejor = null;
+  r.paradasS.forEach(pa => {
+    const m = metrosHasta(r, fase, pa.s);
+    if (m > 15 && (!mejor || m < mejor.m)) mejor = { nombre: pa.nombre, m };
+  });
+  if (mejor) mejor.min = minutos(mejor.m, velMS);
+  return mejor;
+}
+
+/* Punto de la ruta más cercano a pt → s (distancia desde el inicio) y lateral (qué tan lejos queda pt) */
+function proyectar(r, pt){
+  let mejor = { s: 0, lateral: Infinity };
+  const k = Math.cos(pt.lat * Math.PI / 180);
+  for (const g of r.segs) {
+    const ax = g.a.lng * k, ay = g.a.lat, vx = g.b.lng * k - ax, vy = g.b.lat - ay;
+    const L2 = vx * vx + vy * vy;
+    let t = L2 ? ((pt.lng * k - ax) * vx + (pt.lat - ay) * vy) / L2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const lat = distancia(pt, { lat: ay + vy * t, lng: (ax + vx * t) / k });
+    if (lat < mejor.lateral) mejor = { s: g.ini + g.largo * t, lateral: lat };
+  }
+  return mejor;
+}
+
+function minutos(m, velMS){ return Math.max(1, Math.round(m / (velMS || VEL_PROMEDIO_KMH / 3.6) / 60)); }
+
+/* =========================================================
+   GOOGLE MAPS
+   ========================================================= */
+window.mapsListo = () => { mapsCargado = true; if (modo) prepararMapa(); };
+window.gm_authFailure = () =>
+  toast("Google rechazó la API key. Revisa la facturación y que “Maps JavaScript API” esté activa.", 9000);
+
+(function cargarMaps(){
+  const s = document.createElement("script");
+  s.src = `https://maps.googleapis.com/maps/api/js?key=${API_KEY}&libraries=marker&loading=async&callback=mapsListo&language=es&region=MX`;
+  s.async = true;
+  s.onerror = () => toast("No se pudo cargar Google Maps. Revisa tu internet.", 6000);
+  document.head.appendChild(s);
+})();
+
+function prepararMapa(){
+  if (!mapa) {
+    mapa = new google.maps.Map($("map"), {
+      center: CENTRO, zoom: 13, mapId: "DEMO_MAP_ID",
+      disableDefaultUI: true, clickableIcons: false, gestureHandling: "greedy"
+    });
+
+    RUTAS.forEach(r => {
+      lineas[r.id] = new google.maps.Polyline({ path: r.path, map: mapa, strokeColor: r.color, strokeWeight: 5, strokeOpacity: .85 });
+    });
+
+    // Paradas importantes (una sola marca si varias rutas comparten la parada)
+    RUTAS.forEach(r => r.paradasS.forEach(pa => {
+      if (!paradasMk[pa.nombre]) {
+        const el = document.createElement("div");
+        el.className = "pin-parada";
+        el.innerHTML = `<span>${pa.nombre === "ITSU" ? "🎓" : "🚏"}</span>${pa.nombre}`;
+        paradasMk[pa.nombre] = { rutas: new Set(),
+          marker: new google.maps.marker.AdvancedMarkerElement({ position: pa, map: mapa, content: el, zIndex: 5, title: pa.nombre }) };
+      }
+      paradasMk[pa.nombre].rutas.add(r.id);
+    }));
+
+    // Camiones simulados
+    RUTAS.forEach(r => {
+      const nRuta = parseInt(r.id.slice(1), 10);
+      for (let i = 0; i < r.camiones; i++) {
+        const num = nRuta * 100 + i + 1;
+        const d = ciclo(r) / r.camiones * i;
+        buses.push({
+          ruta: r, num, d, ultimo: i === r.camiones - 1,
+          vel: (VEL_PROMEDIO_KMH / 3.6) * (0.8 + Math.random() * 0.4),
+          marker: new google.maps.marker.AdvancedMarkerElement({
+            position: posicionEnRuta(r, d), map: mapa, zIndex: 50, title: `Unidad ${num} · ${r.nombre}`, content: pinBus(num, r.color, false)
+          })
+        });
+      }
+    });
+
+    mapa.addListener("click", e => {
+      if (simular && !chofer.activo) setMiPos(e.latLng.lat(), e.latLng.lng(), 0, true);
+    });
+
+    mapa.addListener("zoom_changed", aplicarCarriles);
+
+    if (miPos) dibujarYo();
+    verTodo();
+    calcularSolapes();
+    trazarCalles();
+    tick();
+    setInterval(tick, 1000);
+  }
+  actualizarVista();
+}
+
+function pinBus(num, color, vivo){
+  const d = document.createElement("div");
+  d.className = "pin-bus" + (vivo ? " vivo" : "");
+  d.innerHTML = `<div class="cara" style="border-color:${color}">🚌</div>` +
+                `<div class="num" style="background:${color}">${vivo ? "🔴 " : ""}${num}</div><div class="prox"></div>`;
+  return d;
+}
+
+function dibujarYo(){
+  if (!mapa || !miPos) return;
+  if (!marcadorYo) {
+    marcadorYo = new google.maps.marker.AdvancedMarkerElement({ position: miPos, map: mapa, content: document.createElement("div"), title: "Tú", zIndex: 999 });
+    circuloYo = new google.maps.Circle({ map: mapa, center: miPos, radius: 0, strokeWeight: 0, fillColor: "#1a73e8", fillOpacity: .12, clickable: false });
+  }
+  marcadorYo.content.className = "pin-yo" + (miPos.simulado ? " prueba" : "");
+  marcadorYo.position = { lat: miPos.lat, lng: miPos.lng };
+  circuloYo.setCenter({ lat: miPos.lat, lng: miPos.lng });
+  circuloYo.setRadius(miPos.acc || 0);
+}
+
+function verTodo(){
+  if (!mapa) return;
+  const b = new google.maps.LatLngBounds();
+  RUTAS.filter(r => rutaVisible(r.id)).forEach(r => r.path.forEach(p => b.extend(p)));
+  if (miPos) b.extend(miPos);
+  mapa.fitBounds(b, { top: 70, bottom: 30, left: 20, right: 60 });
+}
+function centrarEnMi(){
+  if (mapa && miPos) { mapa.panTo(miPos); mapa.setZoom(16); }
+  else toast("Todavía no tengo tu ubicación");
+}
+
+/* Rutas sobre las calles: Google Directions → si falla, OSRM (gratis) → si falla, línea recta */
+function trazarCalles(){
+  let avisado = false;
+  RUTAS.forEach(async r => {
+    const clave = "rutaCalles_v3_" + r.id + "_" + JSON.stringify(r.puntos);
+    let camino = null;
+    try { camino = JSON.parse(localStorage.getItem(clave)); } catch {}
+    if (!camino) camino = await rutaGoogle(r).catch(e => { console.warn("Google Directions:", e); return null; });
+    if (!camino) camino = await rutaOSRM(r).catch(e => { console.warn("OSRM:", e); return null; });
+    if (camino && camino.length > 1) {
+      try { localStorage.setItem(clave, JSON.stringify(camino)); } catch {}
+      prepararRuta(r, camino);
+      lineas[r.id].setPath(camino);
+      programarSolapes();
+    } else if (!avisado) {
+      avisado = true;
+      toast("No se pudieron trazar las rutas por las calles; se muestran en línea recta.", 6000);
+    }
+  });
+}
+async function rutaGoogle(r){
+  const pts = r.puntos.map(([lat,lng]) => ({lat,lng}));
+  const res = await new google.maps.DirectionsService().route({
+    origin: pts[0], destination: pts[pts.length - 1],
+    waypoints: pts.slice(1, -1).map(p => ({ location: p, stopover: false })),
+    travelMode: google.maps.TravelMode.DRIVING
+  });
+  return res.routes[0].overview_path.map(ll => ({ lat: ll.lat(), lng: ll.lng() }));
+}
+/* OSRM con detector de rodeos: si un tramo mide mucho más que la línea recta
+   (típico cuando se va por una brecha en el cerro), se quita ese punto intermedio y se vuelve a pedir. */
+async function rutaOSRM(r){
+  const RODEO_MAX = 1.7;                          // tramo de más de 1.7× la línea recta = rodeo
+  let pts = r.puntos.slice();
+  let data = null;
+  for (let intento = 0; intento < 4; intento++) {
+    const coords = pts.map(([lat,lng]) => `${lng},${lat}`).join(";");
+    const resp = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`);
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    data = await resp.json();
+    if (data.code !== "Ok") throw new Error(data.code);
+
+    let peor = -1, peorRatio = RODEO_MAX;
+    data.routes[0].legs.forEach((leg, i) => {
+      const recto = distancia({ lat: pts[i][0], lng: pts[i][1] }, { lat: pts[i+1][0], lng: pts[i+1][1] });
+      const ratio = leg.distance / Math.max(recto, 400);
+      if (ratio > peorRatio) { peorRatio = ratio; peor = i; }
+    });
+    if (peor < 0 || pts.length <= 2) break;
+
+    const quitar = peor + 1 < pts.length - 1 ? peor + 1 : peor;   // nunca quita el inicio
+    if (quitar <= 0) break;
+    console.warn(`${r.nombre}: rodeo de ×${peorRatio.toFixed(1)}, quito el punto ${quitar} y recalculo`);
+    pts.splice(quitar, 1);
+  }
+  return data.routes[0].geometry.coordinates.map(([lng,lat]) => ({ lat, lng }));
+}
+
+/* =========================================================
+   RUTAS QUE COMPARTEN CALLE: se dibujan lado a lado
+   ========================================================= */
+const ANCHO_LINEA_PX = 5;
+let timerSolapes = null;
+function programarSolapes(){ clearTimeout(timerSolapes); timerSolapes = setTimeout(calcularSolapes, 300); }
+
+/* ¿Pasa la ruta "o" a menos de "umbral" metros del punto p? */
+function rutaCerca(o, p, umbral){
+  const k = Math.cos(p.lat * Math.PI / 180), M = 111320;
+  for (const g of o.segs) {
+    const ax = (g.a.lng - p.lng) * k * M, ay = (g.a.lat - p.lat) * M;
+    const bx = (g.b.lng - p.lng) * k * M, by = (g.b.lat - p.lat) * M;
+    if (Math.min(ax, bx) > umbral || Math.max(ax, bx) < -umbral || Math.min(ay, by) > umbral || Math.max(ay, by) < -umbral) continue;
+    const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
+    const t = L2 ? Math.max(0, Math.min(1, -(ax * vx + ay * vy) / L2)) : 0;
+    if (Math.hypot(ax + vx * t, ay + vy * t) < umbral) return true;
+  }
+  return false;
+}
+
+/* Para cada punto de cada ruta: cuántas rutas pasan por ahí y en qué "carril" va esta */
+function calcularSolapes(){
+  RUTAS.forEach(r => {
+    r.carriles = r.path.map(p => {
+      const ids = RUTAS.filter(o => o === r || rutaCerca(o, p, 15)).map(o => o.id);
+      return ids.indexOf(r.id) - (ids.length - 1) / 2;       // ej. 3 rutas → -1, 0, +1
+    });
+  });
+  aplicarCarriles();
+}
+
+/* Desplaza cada línea según su carril; la separación depende del zoom para que siempre se toquen sin taparse */
+function aplicarCarriles(){
+  if (!mapa) return;
+  const z = mapa.getZoom() || 13;
+  RUTAS.forEach(r => {
+    if (!r.carriles || r.carriles.length !== r.path.length || !lineas[r.id]) return;
+    const mpp = 156543.03 * Math.cos(r.path[0].lat * Math.PI / 180) / Math.pow(2, z);   // metros por pixel
+    const sep = ANCHO_LINEA_PX * mpp;
+    const camino = r.path.map((p, i) => {
+      const c = r.carriles[i];
+      if (!c) return p;
+      const a = r.path[Math.max(0, i - 1)], b = r.path[Math.min(r.path.length - 1, i + 1)];
+      const k = Math.cos(p.lat * Math.PI / 180);
+      const dx = (b.lng - a.lng) * k, dy = b.lat - a.lat, L = Math.hypot(dx, dy);
+      if (!L) return p;
+      let nx = -dy / L, ny = dx / L;
+      if (ny < 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; }   // mismo lado sin importar el sentido de la ruta
+      const off = c * sep / 111320;
+      return { lat: p.lat + ny * off, lng: p.lng + nx * off / k };
+    });
+    lineas[r.id].setPath(camino);
+  });
+}
+
+/* =========================================================
+   NAVEGACIÓN
+   ========================================================= */
+function abrir(m){
+  modo = m;
+  $("inicio").classList.remove("activa");
+  $("app").classList.add("activa");
+  $("titulo").textContent = m === "usuario" ? "Pasajero" : "Chofer";
+  $("subtitulo").textContent = m === "usuario" ? "Camiones cerca de ti" : "Tu unidad en ruta";
+  $("vistaUsuario").classList.toggle("activa", m === "usuario");
+  $("vistaChofer").classList.toggle("activa", m === "chofer");
+  $("hoja").classList.remove("min");
+  iniciarGPS();
+  if (simular && !miPos) setMiPos(ITSU.lat, ITSU.lng, 0, true);
+  pintarEstado();
+  if (mapsCargado) prepararMapa();
+  actualizarVista();
+  if (mapa) verTodo();
+}
+
+function volver(){
+  if (chofer.activo) toggleServicio();
+  modo = null;
+  $("app").classList.remove("activa");
+  $("inicio").classList.add("activa");
+}
+
+/* =========================================================
+   UBICACIÓN (GPS real o simulada)
+   ========================================================= */
+function iniciarGPS(){
+  if (watchId !== null || !("geolocation" in navigator)) return;
+  watchId = navigator.geolocation.watchPosition(p => {
+    const { latitude:lat, longitude:lng, accuracy, speed } = p.coords;
+    posReal = { lat, lng, acc: accuracy, speed };
+    if (simular) return;
+    if (dentroDeUruapan(lat, lng)) { setMiPos(lat, lng, accuracy, false, speed); pintarEstado(); }
+    else activarSimulacion("Tu GPS está fuera de Uruapan: te simulo en el ITSU.");
+  }, err => {
+    posReal = null;
+    const msg = { 1:"Permiso de ubicación denegado", 2:"No se pudo obtener la ubicación", 3:"El GPS tardó demasiado" }[err.code] || "Error de GPS";
+    if (!simular) activarSimulacion(msg + ". Te simulo en el ITSU.");
+  }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+}
+
+function activarSimulacion(msg){
+  simular = true;
+  if (msg) toast(msg, 5000);
+  if (!chofer.activo) setMiPos(ITSU.lat, ITSU.lng, 0, true);
+  pintarEstado();
+}
+
+function toggleSimulacion(){
+  if (simular) {
+    if (posReal && dentroDeUruapan(posReal.lat, posReal.lng)) {
+      simular = false;
+      setMiPos(posReal.lat, posReal.lng, posReal.acc, false, posReal.speed);
+      toast("Usando tu GPS real ✅");
+    } else {
+      toast(posReal ? "Tu GPS está fuera de Uruapan; sigo simulando en el ITSU." : "Aún no hay señal de GPS real; sigo simulando.", 4500);
+    }
+  } else {
+    activarSimulacion("Ubicación simulada en el ITSU. Toca el mapa para moverte.");
+  }
+  pintarEstado();
+}
+
+function pintarEstado(){
+  const e = $("estadoGPS");
+  if (simular) { e.textContent = "🧪 Simulado"; e.className = "prueba"; }
+  else { e.textContent = `📡 GPS ±${Math.round(miPos?.acc || 0)} m`; e.className = "ok"; }
+}
+
+function setMiPos(lat, lng, acc, simulado, speed){
+  const anterior = miPos;
+  miPos = { lat, lng, acc, simulado };
+  dibujarYo();
+  if (chofer.activo) {
+    if (anterior) {
+      const d = distancia(anterior, miPos);
+      if (d > 5 && d < 2000) chofer.km += d / 1000;
+    }
+    chofer.vel = (speed != null && !isNaN(speed)) ? speed * 3.6 : null;
+  }
+  actualizarInfo();
+}
+
+function dentroDeUruapan(lat, lng){
+  return lat <= LIMITES.norte && lat >= LIMITES.sur && lng <= LIMITES.este && lng >= LIMITES.oeste;
+}
+
+/* =========================================================
+   CICLO PRINCIPAL (cada segundo)
+   ========================================================= */
+function tick(){
+  const ahora = Date.now();
+  const dt = Math.min((ahora - ultimoTick) / 1000, 5);
+  ultimoTick = ahora;
+
+  buses.forEach(b => {
+    b.d += b.vel * dt;
+    b.pos = posicionEnRuta(b.ruta, b.d);
+    b.fase = faseNorm(b.ruta, b.d);
+    b.prox = proximaParada(b.ruta, b.fase, b.vel);
+    if (b.marker) {
+      b.marker.position = b.pos;
+      b.marker.content.querySelector(".prox").textContent = b.prox ? `→ ${b.prox.nombre} · ${b.prox.min} min` : "";
+    }
+  });
+
+  if (chofer.activo) {
+    if (simular) {
+      const r = rutaPorId(chofer.ruta);
+      chofer.simD += chofer.simVel * dt;
+      const p = posicionEnRuta(r, chofer.simD);
+      setMiPos(p.lat, p.lng, 0, true, chofer.simVel);
+      if (modo === "chofer" && mapa) mapa.panTo(p);
+    }
+    calcularFaseChofer();
+    publicarChofer();
+  }
+
+  refrescarVisibles();
+  actualizarInfo();
+}
+
+function rutaVisible(id){
+  if (modo === "chofer") return $("rutaChofer").value === id;
+  return rutaSel === null || rutaSel === id;
+}
+
+/* Un camión simulado se oculta cuando un chofer real ocupa su lugar */
+function reemplazado(b){
+  const c = leerChofer();
+  return !!c && c.ruta === b.ruta.id && b.ultimo;
+}
+
+function leerChofer(){
+  try {
+    const c = JSON.parse(localStorage.getItem(CLAVE_CHOFER));
+    return (c && Date.now() - c.ts < 60000) ? c : null;
+  } catch { return null; }
+}
+
+function refrescarVisibles(){
+  if (!mapa) return;
+  // Mostrar el tiempo a la próxima parada solo cuando hay una ruta elegida (para no saturar el mapa)
+  const conEta = modo === "chofer" || rutaSel !== null;
+
+  buses.forEach(b => {
+    const d = rutaVisible(b.ruta.id) && !reemplazado(b) ? mapa : null;
+    if (b.marker.map !== d) b.marker.map = d;
+    b.marker.content.classList.toggle("con-eta", conEta);
+  });
+
+  Object.values(paradasMk).forEach(p => {
+    const d = [...p.rutas].some(rutaVisible) ? mapa : null;
+    if (p.marker.map !== d) p.marker.map = d;
+  });
+
+  // Unidad del chofer en vivo
+  const c = modo === "usuario" ? leerChofer() : null;
+  if (c && rutaVisible(c.ruta)) {
+    const r = rutaPorId(c.ruta) || RUTAS[0];
+    if (!marcadorVivo) {
+      marcadorVivo = new google.maps.marker.AdvancedMarkerElement({ map: mapa, position: c, zIndex: 900, content: pinBus(c.unidad, r.color, true) });
+    }
+    const el = marcadorVivo.content;
+    el.classList.add("con-eta");
+    el.querySelector(".num").textContent = "🔴 " + c.unidad;
+    el.querySelector(".num").style.background = r.color;
+    el.querySelector(".cara").style.borderColor = r.color;
+    const pp = proximaParada(r, faseNorm(r, c.fase || 0), c.vel);
+    el.querySelector(".prox").textContent = pp ? `→ ${pp.nombre} · ${pp.min} min` : "";
+    marcadorVivo.position = { lat: c.lat, lng: c.lng };
+    marcadorVivo.title = `Unidad ${c.unidad} EN VIVO · ${r.nombre}`;
+    if (marcadorVivo.map !== mapa) marcadorVivo.map = mapa;
+  } else if (marcadorVivo) {
+    marcadorVivo.map = null;
+  }
+}
+
+/* =========================================================
+   VISTA PASAJERO
+   ========================================================= */
+function crearChips(){
+  const cont = $("chipsRutas");
+  [{ id:null, nombre:"Todas", corto:"Todas", color:"#1e5eff" }, ...RUTAS].forEach(r => {
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.innerHTML = `<span class="punto" style="background:${r.color}"></span>${r.id ? "Ruta " + r.corto : "Todas"}`;
+    b.title = r.nombre;
+    b.onclick = () => { rutaSel = r.id; actualizarVista(); verTodo(); };
+    b.dataset.id = r.id ?? "";
+    b.dataset.color = r.color;
+    cont.appendChild(b);
+  });
+}
+
+function actualizarVista(){
+  document.querySelectorAll(".chip").forEach(c => {
+    const sel = (c.dataset.id || null) === rutaSel;
+    c.classList.toggle("sel", sel);
+    c.style.background = sel ? c.dataset.color : "";
+  });
+  RUTAS.forEach(r => {
+    if (!lineas[r.id]) return;
+    const vis = rutaVisible(r.id);
+    const resaltada = modo === "chofer" || rutaSel === r.id;
+    lineas[r.id].setOptions({ strokeOpacity: vis ? .9 : .12, strokeWeight: resaltada ? 7 : 5, zIndex: resaltada ? 10 : 1 });
+  });
+  refrescarVisibles();
+  actualizarInfo();
+}
+
+function actualizarInfo(){
+  if (modo === "usuario") infoUsuario();
+  if (modo === "chofer") infoChofer();
+}
+
+function infoUsuario(){
+  if (!miPos) { $("pTitulo").textContent = "Buscando tu ubicación…"; return; }
+
+  const cand = buses
+    .filter(b => b.fase != null && rutaVisible(b.ruta.id) && !reemplazado(b))
+    .map(b => ({ num: b.num, ruta: b.ruta, fase: b.fase, vel: b.vel, prox: b.prox, vivo: false }));
+  const c = leerChofer();
+  if (c && rutaVisible(c.ruta)) {
+    const r = rutaPorId(c.ruta) || RUTAS[0];
+    const fase = faseNorm(r, c.fase || 0);
+    cand.push({ num: c.unidad, ruta: r, fase, vel: c.vel, vivo: true, prox: proximaParada(r, fase, c.vel) });
+  }
+  if (!cand.length) { $("pTitulo").textContent = "No hay camiones en esta ruta"; return; }
+
+  // Punto de cada ruta más cercano a ti
+  const cerca = {};
+  RUTAS.forEach(r => { if (rutaVisible(r.id)) cerca[r.id] = proyectar(r, miPos); });
+  const hayCerca = Object.values(cerca).some(p => p.lateral <= CAMINAR_MAX);
+
+  cand.forEach(x => {
+    const p = cerca[x.ruta.id];
+    x.lateral = p.lateral;
+    x.metros = metrosHasta(x.ruta, x.fase, p.s);
+    x.min = minutos(x.metros, x.vel);
+  });
+  const utiles = (hayCerca ? cand.filter(x => x.lateral <= CAMINAR_MAX) : cand)
+    .sort((a, b) => a.min - b.min || a.lateral - b.lateral);
+  const m = utiles[0];
+
+  $("relojMin").textContent = m.min;
+  $("reloj").style.background = m.ruta.color;
+  $("pTitulo").textContent = `Unidad ${m.num}${m.vivo ? " · en vivo 🔴" : ""}`;
+  $("pBadge").style.display = "inline-block";
+  $("pBadge").style.background = m.ruta.color;
+  $("pBadge").textContent = m.ruta.nombre;
+  $("pParada").innerHTML = m.prox ? `🚏 Próxima parada: <b>${m.prox.nombre}</b> en ${m.prox.min} min` : "";
+  $("pCaminar").innerHTML = m.lateral > 60
+    ? `🚶 Camina <b>${formatoDist(m.lateral)}</b> hasta la ruta`
+    : `📍 Estás sobre la ruta · faltan ${formatoDist(m.metros)}`;
+
+  // Siguientes camiones
+  const sig = utiles.slice(1, 4);
+  $("bloqueSig").style.display = sig.length ? "" : "none";
+  $("listaSig").innerHTML = sig.map(x => `
+    <div class="fila-bus">
+      <span class="punto" style="background:${x.ruta.color}"></span>
+      <span class="txt">Unidad ${x.num}${x.vivo ? " 🔴" : ""} <small>· Ruta ${x.ruta.corto}${x.prox ? " · va a " + x.prox.nombre : ""}</small></span>
+      <span class="min">${x.min} min</span>
+    </div>`).join("");
+
+  const vivos = cand.filter(x => x.vivo).length;
+  $("notaUsuario").textContent =
+    (hayCerca ? "" : "⚠️ Ninguna ruta pasa a menos de 800 m de ti. ") +
+    `${cand.length} camiones activos (${vivos} en vivo, ${cand.length - vivos} simulados). ` +
+    (simular ? "🧪 Estás simulado: toca el mapa para cambiar tu ubicación. " : "") +
+    "Toca la barrita de arriba para ocultar o mostrar este panel.";
+}
+
+/* =========================================================
+   VISTA CHOFER
+   ========================================================= */
+function llenarRutasChofer(){
+  $("rutaChofer").innerHTML = RUTAS.map(r => `<option value="${r.id}">${r.nombre}</option>`).join("");
+}
+function cambiarRutaChofer(){ actualizarVista(); verTodo(); }
+
+function toggleServicio(){
+  const btn = $("btnServicio");
+  if (!chofer.activo) {
+    const unidad = $("unidad").value.trim();
+    if (!unidad) { toast("Escribe el número de unidad"); $("unidad").focus(); return; }
+    if (!miPos && !simular) { toast("Espera a que se obtenga tu ubicación"); return; }
+    chofer = { activo:true, ruta:$("rutaChofer").value, unidad, inicio:Date.now(), km:0, vel:null,
+               simD:0, simVel: VEL_PROMEDIO_KMH / 3.6 * 1.5, sPrev:null, dir:1 };
+    if (simular) {
+      const r = rutaPorId(chofer.ruta);
+      miPos = null;
+      setMiPos(r.path[0].lat, r.path[0].lng, 0, true, 0);
+    }
+    $("rutaChofer").disabled = $("unidad").disabled = true;
+    btn.textContent = "■ Terminar servicio";
+    btn.classList.add("activo");
+    $("estadoServ").classList.add("on");
+    $("estadoServTxt").textContent = `En servicio · Unidad ${unidad}`;
+    calcularFaseChofer();
+    publicarChofer();
+    toast(simular ? `Unidad ${unidad} en servicio (manejo simulado).` : `Unidad ${unidad} en servicio. Compartiendo tu GPS.`);
+  } else {
+    chofer.activo = false;
+    try { localStorage.removeItem(CLAVE_CHOFER); } catch {}
+    $("rutaChofer").disabled = $("unidad").disabled = false;
+    btn.textContent = "▶ Iniciar servicio";
+    btn.classList.remove("activo");
+    $("estadoServ").classList.remove("on");
+    $("estadoServTxt").textContent = "Fuera de servicio";
+    toast(`Servicio terminado · ${chofer.km.toFixed(1)} km recorridos`);
+    if (simular) setMiPos(ITSU.lat, ITSU.lng, 0, true);
+  }
+  infoChofer();
+}
+
+function calcularFaseChofer(){
+  const r = rutaPorId(chofer.ruta);
+  if (!r || !miPos) return;
+  let vel;
+  if (simular) {
+    chofer.fase = faseNorm(r, chofer.simD);
+    vel = chofer.simVel;
+  } else {
+    const s = proyectar(r, miPos).s;                        // el sentido sale de cómo cambia s
+    if (chofer.sPrev != null && Math.abs(s - chofer.sPrev) > 3) chofer.dir = s > chofer.sPrev ? 1 : -1;
+    chofer.sPrev = s;
+    chofer.fase = faseDe(r, s, chofer.dir);
+    vel = chofer.vel && chofer.vel > 5 ? chofer.vel / 3.6 : null;
+  }
+  chofer.velMS = vel;
+  chofer.prox = proximaParada(r, chofer.fase, vel);
+}
+
+function publicarChofer(){
+  if (!chofer.activo || !miPos) return;
+  try {
+    localStorage.setItem(CLAVE_CHOFER, JSON.stringify({
+      ruta: chofer.ruta, unidad: chofer.unidad, lat: miPos.lat, lng: miPos.lng,
+      fase: chofer.fase ?? 0, vel: chofer.velMS || null, ts: Date.now()
+    }));
+  } catch {}
+}
+
+function infoChofer(){
+  if (!chofer.activo) {
+    $("stTiempo").textContent = "00:00"; $("stVel").textContent = "–";
+    $("stParada").textContent = "–"; $("stParadaSub").textContent = "Inicia el servicio para verla";
+    return;
+  }
+  const s = Math.floor((Date.now() - chofer.inicio) / 1000);
+  $("stTiempo").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  $("stKm").textContent = chofer.km.toFixed(1);
+  $("stVel").textContent = chofer.vel != null ? Math.round(chofer.vel) : "–";
+  if (chofer.prox) {
+    $("stParada").textContent = `🚏 ${chofer.prox.nombre} · ${chofer.prox.min} min`;
+    $("stParadaSub").textContent = `Faltan ${formatoDist(chofer.prox.m)} por la ruta`;
+  }
+}
+
+/* =========================================================
+   UTILIDADES
+   ========================================================= */
+function distancia(a, b){                                    // metros (Haversine)
+  const R = 6371000, rad = x => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function formatoDist(m){ return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`; }
+
+let toastTimer;
+function toast(msg, ms = 3000){
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("ver");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("ver"), ms);
+}
+
+crearChips();
+llenarRutasChofer();
+</script>
+</body>
+</html>
