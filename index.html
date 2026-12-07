@@ -91,6 +91,8 @@
   .fila-bus .txt small{color:var(--gris)}
   .fila-bus .min{font-weight:800;font-size:15px}
   .nota{font-size:12px;color:var(--gris);margin:0;line-height:1.4}
+  .estado-nube{font-size:12px;font-weight:600;color:#8a5a00;background:#fff4dc;border-radius:10px;padding:7px 10px}
+  .estado-nube.on{color:#0b7a3b;background:#e3f7eb}
 
   /* Chofer */
   .estado-serv{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--gris)}
@@ -198,10 +200,12 @@
         <div class="lista" id="listaSig" style="margin-top:10px"></div>
       </div>
       <p class="nota extra" id="notaUsuario"></p>
+      <div class="estado-nube extra"></div>
     </div>
 
     <!-- ===== Vista CHOFER ===== -->
     <div class="vista" id="vistaChofer">
+      <div class="estado-nube"></div>
       <div class="estado-serv" id="estadoServ"><span class="led"></span><span id="estadoServTxt">Fuera de servicio</span></div>
       <div class="form extra">
         <div>
@@ -225,7 +229,7 @@
         <div class="stat"><b id="stVel">–</b><small>Km/h</small></div>
       </div>
       <p class="nota extra">Mientras no haya choferes conectados, los camiones son simulados. Tu unidad reemplaza a una simulada de tu ruta.
-        Con <b>🧪 Simulado</b> activo, la unidad avanza sola. (Por ahora se comparte solo en este navegador: abre otra pestaña como pasajero para verla.)</p>
+        Con <b>🧪 Simulado</b> activo, la unidad avanza sola por la ruta.</p>
     </div>
   </section>
 </div>
@@ -243,7 +247,13 @@ const CENTRO  = { lat: 19.4206, lng: -102.0628 };            // Plaza principal 
 const LIMITES = { norte: 19.50, sur: 19.35, este: -101.98, oeste: -102.13 };   // zona de Uruapan
 const VEL_PROMEDIO_KMH = 20;
 const CAMINAR_MAX = 800;                                       // metros que aceptas caminar hasta una ruta
-const CLAVE_CHOFER = "camionesUruapan_chofer";
+const CLAVE_CHOFER = "camionesUruapan_choferes_v2";
+
+/* ☁️ FIREBASE: para que el chofer y el pasajero se vean desde celulares distintos.
+   Pega aquí la configuración de tu proyecto de Firebase (ver instrucciones).
+   Mientras esté en null, la app funciona en MODO LOCAL (solo se comparte en este navegador). */
+const FIREBASE_CONFIG = null;
+const FIREBASE_VER = "12.12.0";
 let simular = true;                                            // true = el pasajero aparece en el ITSU
 
 /* Rutas DE PRUEBA dentro de la mancha urbana (coordenadas aproximadas, no son rutas oficiales).
@@ -273,7 +283,10 @@ const RUTAS = [
 let modo = null;                         // "usuario" | "chofer"
 let mapa = null, mapsCargado = false;
 let miPos = null, posReal = null, watchId = null;
-let marcadorYo = null, circuloYo = null, marcadorVivo = null;
+let marcadorYo = null, circuloYo = null;
+const marcadoresVivos = {};              // marcadores de choferes reales, por id
+let vivosCache = [], vivosPorRuta = {};  // choferes reales conectados (se actualiza cada segundo)
+let nube = null, choferesNube = {}, ultimaPub = 0;
 const lineas = {};                       // polylines por ruta
 const buses = [];                        // camiones simulados
 const paradasMk = {};                    // marcadores de paradas por nombre
@@ -401,7 +414,7 @@ function prepararMapa(){
         const num = nRuta * 100 + i + 1;
         const d = ciclo(r) / r.camiones * i;
         buses.push({
-          ruta: r, num, d, ultimo: i === r.camiones - 1,
+          ruta: r, num, d, idx: i,
           vel: (VEL_PROMEDIO_KMH / 3.6) * (0.8 + Math.random() * 0.4),
           marker: new google.maps.marker.AdvancedMarkerElement({
             position: posicionEnRuta(r, d), map: mapa, zIndex: 50, title: `Unidad ${num} · ${r.nombre}`, content: pinBus(num, r.color, false)
@@ -694,6 +707,7 @@ function tick(){
     publicarChofer();
   }
 
+  actualizarVivos();
   refrescarVisibles();
   actualizarInfo();
 }
@@ -703,17 +717,23 @@ function rutaVisible(id){
   return rutaSel === null || rutaSel === id;
 }
 
-/* Un camión simulado se oculta cuando un chofer real ocupa su lugar */
+/* Cada chofer real conectado ocupa el lugar de un camión simulado de su ruta */
 function reemplazado(b){
-  const c = leerChofer();
-  return !!c && c.ruta === b.ruta.id && b.ultimo;
+  const n = vivosPorRuta[b.ruta.id] || 0;
+  return (b.ruta.camiones - 1 - b.idx) < n;
 }
 
-function leerChofer(){
-  try {
-    const c = JSON.parse(localStorage.getItem(CLAVE_CHOFER));
-    return (c && Date.now() - c.ts < 60000) ? c : null;
-  } catch { return null; }
+function actualizarVivos(){
+  vivosCache = leerChoferes();
+  vivosPorRuta = {};
+  vivosCache.forEach(c => vivosPorRuta[c.ruta] = (vivosPorRuta[c.ruta] || 0) + 1);
+  if (chofer.activo) vivosPorRuta[chofer.ruta] = (vivosPorRuta[chofer.ruta] || 0) + 1;   // yo también cuento
+}
+
+/* Fase del chofer en SU ruta (se comparte como fracción para que coincida en todos los celulares) */
+function faseDeChofer(c){
+  const r = rutaPorId(c.ruta);
+  return faseNorm(r, (c.frac || 0) * ciclo(r));
 }
 
 function refrescarVisibles(){
@@ -732,26 +752,26 @@ function refrescarVisibles(){
     if (p.marker.map !== d) p.marker.map = d;
   });
 
-  // Unidad del chofer en vivo
-  const c = modo === "usuario" ? leerChofer() : null;
-  if (c && rutaVisible(c.ruta)) {
-    const r = rutaPorId(c.ruta) || RUTAS[0];
-    if (!marcadorVivo) {
-      marcadorVivo = new google.maps.marker.AdvancedMarkerElement({ map: mapa, position: c, zIndex: 900, content: pinBus(c.unidad, r.color, true) });
-    }
-    const el = marcadorVivo.content;
+  // Choferes reales en vivo (de este u otros celulares)
+  const vistos = new Set();
+  vivosCache.filter(c => rutaVisible(c.ruta)).forEach(c => {
+    const r = rutaPorId(c.ruta);
+    vistos.add(c.id);
+    let mk = marcadoresVivos[c.id];
+    if (!mk) mk = marcadoresVivos[c.id] = new google.maps.marker.AdvancedMarkerElement({
+      map: mapa, position: { lat: c.lat, lng: c.lng }, zIndex: 900, content: pinBus(c.unidad, r.color, true) });
+    const el = mk.content;
     el.classList.add("con-eta");
     el.querySelector(".num").textContent = "🔴 " + c.unidad;
     el.querySelector(".num").style.background = r.color;
     el.querySelector(".cara").style.borderColor = r.color;
-    const pp = proximaParada(r, faseNorm(r, c.fase || 0), c.vel);
+    const pp = proximaParada(r, faseDeChofer(c), c.vel);
     el.querySelector(".prox").textContent = pp ? `→ ${pp.nombre} · ${pp.min} min` : "";
-    marcadorVivo.position = { lat: c.lat, lng: c.lng };
-    marcadorVivo.title = `Unidad ${c.unidad} EN VIVO · ${r.nombre}`;
-    if (marcadorVivo.map !== mapa) marcadorVivo.map = mapa;
-  } else if (marcadorVivo) {
-    marcadorVivo.map = null;
-  }
+    mk.position = { lat: c.lat, lng: c.lng };
+    mk.title = `Unidad ${c.unidad} EN VIVO · ${r.nombre}`;
+    if (mk.map !== mapa) mk.map = mapa;
+  });
+  Object.entries(marcadoresVivos).forEach(([id, mk]) => { if (!vistos.has(id) && mk.map) mk.map = null; });
 }
 
 /* =========================================================
@@ -798,12 +818,11 @@ function infoUsuario(){
   const cand = buses
     .filter(b => b.fase != null && rutaVisible(b.ruta.id) && !reemplazado(b))
     .map(b => ({ num: b.num, ruta: b.ruta, fase: b.fase, vel: b.vel, prox: b.prox, vivo: false }));
-  const c = leerChofer();
-  if (c && rutaVisible(c.ruta)) {
-    const r = rutaPorId(c.ruta) || RUTAS[0];
-    const fase = faseNorm(r, c.fase || 0);
+  vivosCache.filter(c => rutaVisible(c.ruta)).forEach(c => {
+    const r = rutaPorId(c.ruta);
+    const fase = faseDeChofer(c);
     cand.push({ num: c.unidad, ruta: r, fase, vel: c.vel, vivo: true, prox: proximaParada(r, fase, c.vel) });
-  }
+  });
   if (!cand.length) { $("pTitulo").textContent = "No hay camiones en esta ruta"; return; }
 
   // Punto de cada ruta más cercano a ti
@@ -865,7 +884,8 @@ function toggleServicio(){
     if (!unidad) { toast("Escribe el número de unidad"); $("unidad").focus(); return; }
     if (!miPos && !simular) { toast("Espera a que se obtenga tu ubicación"); return; }
     chofer = { activo:true, ruta:$("rutaChofer").value, unidad, inicio:Date.now(), km:0, vel:null,
-               simD:0, simVel: VEL_PROMEDIO_KMH / 3.6 * 1.5, sPrev:null, dir:1 };
+               simD:0, simVel: VEL_PROMEDIO_KMH / 3.6 * 1.5, sPrev:null, dir:1,
+               id: (rutaChoferSel() + "_" + unidad).replace(/[.#$\[\]\/\s]/g, "-") };
     if (simular) {
       const r = rutaPorId(chofer.ruta);
       miPos = null;
@@ -877,11 +897,11 @@ function toggleServicio(){
     $("estadoServ").classList.add("on");
     $("estadoServTxt").textContent = `En servicio · Unidad ${unidad}`;
     calcularFaseChofer();
-    publicarChofer();
+    publicarChofer(true);
     toast(simular ? `Unidad ${unidad} en servicio (manejo simulado).` : `Unidad ${unidad} en servicio. Compartiendo tu GPS.`);
   } else {
+    quitarChofer();
     chofer.activo = false;
-    try { localStorage.removeItem(CLAVE_CHOFER); } catch {}
     $("rutaChofer").disabled = $("unidad").disabled = false;
     btn.textContent = "▶ Iniciar servicio";
     btn.classList.remove("activo");
@@ -911,15 +931,85 @@ function calcularFaseChofer(){
   chofer.prox = proximaParada(r, chofer.fase, vel);
 }
 
-function publicarChofer(){
+function rutaChoferSel(){ return $("rutaChofer").value; }
+
+/* Publica la posición del chofer (cada 2 s): en Firebase si está configurado, si no en este navegador */
+function publicarChofer(forzar){
   if (!chofer.activo || !miPos) return;
-  try {
-    localStorage.setItem(CLAVE_CHOFER, JSON.stringify({
-      ruta: chofer.ruta, unidad: chofer.unidad, lat: miPos.lat, lng: miPos.lng,
-      fase: chofer.fase ?? 0, vel: chofer.velMS || null, ts: Date.now()
-    }));
+  const ahora = Date.now();
+  if (!forzar && ahora - ultimaPub < 2000) return;
+  ultimaPub = ahora;
+  const r = rutaPorId(chofer.ruta);
+  const dato = { ruta: chofer.ruta, unidad: chofer.unidad, lat: miPos.lat, lng: miPos.lng,
+                 frac: (chofer.fase ?? 0) / ciclo(r), vel: chofer.velMS || null, ts: ahora };
+  if (nube) {
+    const ref = nube.ref(nube.db, "choferes/" + chofer.id);
+    nube.set(ref, dato).catch(e => console.warn("Firebase:", e));
+    if (!chofer.onDisc) { nube.onDisconnect(ref).remove(); chofer.onDisc = true; }   // si se cierra la app, se borra solo
+  } else {
+    try {
+      const t = JSON.parse(localStorage.getItem(CLAVE_CHOFER)) || {};
+      t[chofer.id] = dato;
+      localStorage.setItem(CLAVE_CHOFER, JSON.stringify(t));
+    } catch {}
+  }
+}
+
+function quitarChofer(){
+  if (!chofer.id) return;
+  if (nube) nube.remove(nube.ref(nube.db, "choferes/" + chofer.id)).catch(() => {});
+  else try {
+    const t = JSON.parse(localStorage.getItem(CLAVE_CHOFER)) || {};
+    delete t[chofer.id];
+    localStorage.setItem(CLAVE_CHOFER, JSON.stringify(t));
   } catch {}
 }
+
+/* Choferes reales conectados (sin contarme a mí mismo), con señal de los últimos 60 s */
+function leerChoferes(){
+  let todos = {};
+  if (nube) todos = choferesNube;
+  else { try { todos = JSON.parse(localStorage.getItem(CLAVE_CHOFER)) || {}; } catch {} }
+  const ahora = Date.now();
+  return Object.entries(todos || {})
+    .map(([id, c]) => ({ ...c, id }))
+    .filter(c => c.ts && Math.abs(ahora - c.ts) < 60000 && rutaPorId(c.ruta))
+    .filter(c => !(chofer.activo && c.id === chofer.id));
+}
+
+/* =========================================================
+   ☁️ NUBE (Firebase Realtime Database)
+   ========================================================= */
+async function iniciarNube(){
+  if (!FIREBASE_CONFIG) { pintarNube(); return; }
+  pintarNube();
+  try {
+    const base = `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/`;
+    const [fa, fd] = await Promise.all([import(base + "firebase-app.js"), import(base + "firebase-database.js")]);
+    const db = fd.getDatabase(fa.initializeApp(FIREBASE_CONFIG));
+    nube = { db, ref: fd.ref, set: fd.set, remove: fd.remove, onDisconnect: fd.onDisconnect, conectado: false };
+    fd.onValue(fd.ref(db, "choferes"), snap => { choferesNube = snap.val() || {}; },
+               e => { console.error("Firebase lectura:", e); toast("Firebase no deja leer: revisa las reglas de la base de datos.", 7000); });
+    fd.onValue(fd.ref(db, ".info/connected"), snap => { nube.conectado = !!snap.val(); pintarNube(); });
+  } catch (e) {
+    console.error("Firebase:", e);
+    nube = null;
+    toast("No se pudo conectar a Firebase; sigo en modo local.", 6000);
+  }
+  pintarNube();
+}
+
+function pintarNube(){
+  const t = !FIREBASE_CONFIG ? "💻 Modo local: solo se comparte en este navegador"
+          : nube && nube.conectado ? "☁️ En línea: se comparte con todos los celulares"
+          : "☁️ Conectando a la nube…";
+  document.querySelectorAll(".estado-nube").forEach(e => {
+    e.textContent = t;
+    e.classList.toggle("on", !!(nube && nube.conectado));
+  });
+}
+
+window.addEventListener("pagehide", () => { if (chofer.activo) quitarChofer(); });
 
 function infoChofer(){
   if (!chofer.activo) {
@@ -959,6 +1049,7 @@ function toast(msg, ms = 3000){
 
 crearChips();
 llenarRutasChofer();
+iniciarNube();
 </script>
 </body>
 </html>
