@@ -228,8 +228,8 @@
         <div class="stat"><b id="stKm">0.0</b><small>Km</small></div>
         <div class="stat"><b id="stVel">–</b><small>Km/h</small></div>
       </div>
-      <p class="nota extra">Mientras no haya choferes conectados, los camiones son simulados. Tu unidad reemplaza a una simulada de tu ruta.
-        Con <b>🧪 Simulado</b> activo, la unidad avanza sola por la ruta.</p>
+      <p class="nota extra">Mientras estés en servicio, los pasajeros ven tu unidad en vivo.
+        Con <b>🧪 Simulado</b> activo, la unidad avanza sola por la ruta (útil para demostraciones).</p>
     </div>
   </section>
 </div>
@@ -246,6 +246,7 @@ const ITSU    = { lat: 19.4755, lng: -102.0730 };            // TecNM campus Uru
 const CENTRO  = { lat: 19.4206, lng: -102.0628 };            // Plaza principal (aprox.)
 const LIMITES = { norte: 19.50, sur: 19.35, este: -101.98, oeste: -102.13 };   // zona de Uruapan
 const VEL_PROMEDIO_KMH = 20;
+const CAMIONES_SIMULADOS = false;                             // true = muestra camiones de prueba cuando no hay choferes
 const CAMINAR_MAX = 800;                                       // metros que aceptas caminar hasta una ruta
 const CLAVE_CHOFER = "camionesUruapan_choferes_v2";
 
@@ -267,19 +268,23 @@ let simular = true;                                            // true = el pasa
 /* Rutas DE PRUEBA dentro de la mancha urbana (coordenadas aproximadas, no son rutas oficiales).
    "paradas": paradas importantes; i = índice del punto en "puntos". */
 const RUTAS = [
-  /* Ruta 27 (ITSU): Tec → La Quinta → Centro → Cristo Rey → Univ. Don Vasco → Central de Autobuses → Balcones (base).
-     Coordenadas de Google Maps. */
-  { id:"r27", corto:"27", nombre:"Ruta 27 (ITSU) · Tec–Centro–Balcones", color:"#0891b2", camiones:6, circuito:false,
+  /* Ruta 27 (ITSU) — circuito con coordenadas de Google Maps:
+     Ida:    Tec → La Quinta → Centro → Cristo Rey → sube directo a Balcones (base)
+     Vuelta: Balcones → Cristo Rey → sube al Centro por el SAT → La Quinta → Tec */
+  { id:"r27", corto:"27", nombre:"Ruta 27 (ITSU) · Tec–Centro–Balcones", color:"#0891b2", camiones:6, circuito:true,
     puntos:[[ITSU.lat,ITSU.lng],               // 0 · ITSU (TecNM)
             [19.4513,-102.0747],               // 1 · bajando por la carretera a Carapan
             [19.4314,-102.0729],               // 2 · La Quinta
             [CENTRO.lat,CENTRO.lng],           // 3 · Centro
             [19.4183,-102.0545],               // 4 · Cristo Rey (Av. Francisco Sarabia)
-            [19.4261,-102.0473],               // 5 · Universidad Don Vasco (Carr. Uruapan–Pátzcuaro)
-            [19.4267,-102.0423],               // 6 · Central de Autobuses
-            [19.4320,-102.0422]],              // 7 · Balcones (base)
+            [19.4320,-102.0422],               // 5 · Balcones (base)
+            [19.4183,-102.0545],               // 6 · Cristo Rey (de regreso)
+            [19.4216,-102.0639],               // 7 · SAT (Av. Ocampo) — sube al Centro
+            [19.4314,-102.0729],               // 8 · La Quinta (de regreso)
+            [19.4513,-102.0747],               // 9 · subiendo por la carretera a Carapan
+            [ITSU.lat,ITSU.lng]],              // 10 · ITSU (cierra el circuito)
     paradas:[{nombre:"ITSU",i:0},{nombre:"La Quinta",i:2},{nombre:"Centro",i:3},{nombre:"Cristo Rey",i:4},
-             {nombre:"Univ. Don Vasco",i:5},{nombre:"Central de Autobuses",i:6},{nombre:"Balcones (base)",i:7}] },
+             {nombre:"Balcones (base)",i:5},{nombre:"Cristo Rey",i:6},{nombre:"SAT",i:7},{nombre:"La Quinta",i:8}] },
   { id:"r1", corto:"1", nombre:"Ruta 1 · Centro–Toreo Bajo", color:"#e11d48", camiones:3, circuito:false,
     puntos:[[CENTRO.lat,CENTRO.lng],[19.4373,-102.0574],[19.4368,-102.0160],[19.4452,-102.0090]],
     paradas:[{nombre:"Centro",i:0},{nombre:"IMSS Zona 8",i:1},{nombre:"La Cofradía",i:2},{nombre:"Toreo Bajo",i:3}] },
@@ -329,9 +334,12 @@ function prepararRuta(r, path){
     acum += largo;
   }
   r.largo = acum;
+  let sMin = 0;                                   // una parada que se repite (ida y regreso) se busca después de la anterior
   r.paradasS = r.paradas.map(pa => {
     const [lat, lng] = r.puntos[pa.i];
-    return { nombre: pa.nombre, lat, lng, s: proyectar(r, { lat, lng }).s };
+    const s = proyectar(r, { lat, lng }, sMin).s;
+    sMin = s;
+    return { nombre: pa.nombre, lat, lng, s };
   });
 }
 
@@ -370,10 +378,11 @@ function proximaParada(r, fase, velMS){
 }
 
 /* Punto de la ruta más cercano a pt → s (distancia desde el inicio) y lateral (qué tan lejos queda pt) */
-function proyectar(r, pt){
+function proyectar(r, pt, sMin = 0){
   let mejor = { s: 0, lateral: Infinity };
   const k = Math.cos(pt.lat * Math.PI / 180);
   for (const g of r.segs) {
+    if (sMin && g.ini + g.largo <= sMin + 1) continue;    // solo lo que está después de sMin
     const ax = g.a.lng * k, ay = g.a.lat, vx = g.b.lng * k - ax, vy = g.b.lat - ay;
     const L2 = vx * vx + vy * vy;
     let t = L2 ? ((pt.lng * k - ax) * vx + (pt.lat - ay) * vy) / L2 : 0;
@@ -424,8 +433,8 @@ function prepararMapa(){
       paradasMk[pa.nombre].rutas.add(r.id);
     }));
 
-    // Camiones simulados
-    RUTAS.forEach(r => {
+    // Camiones simulados (solo si CAMIONES_SIMULADOS = true)
+    if (CAMIONES_SIMULADOS) RUTAS.forEach(r => {
       const nRuta = parseInt(r.id.slice(1), 10);
       for (let i = 0; i < r.camiones; i++) {
         const num = nRuta * 100 + i + 1;
@@ -840,12 +849,24 @@ function infoUsuario(){
     const fase = faseDeChofer(c);
     cand.push({ num: c.unidad, ruta: r, fase, vel: c.vel, vivo: true, prox: proximaParada(r, fase, c.vel) });
   });
-  if (!cand.length) { $("pTitulo").textContent = "No hay camiones en esta ruta"; return; }
+  if (!cand.length) {
+    $("relojMin").textContent = "–";
+    $("reloj").style.background = "var(--gris2)";
+    $("pTitulo").textContent = "Sin camiones en servicio";
+    $("pBadge").style.display = "none";
+    $("pParada").textContent = rutaSel ? "Ningún chofer de esta ruta está conectado ahora." : "Ningún chofer está conectado ahora.";
+    $("pCaminar").textContent = "Cuando un chofer inicie servicio, aparecerá aquí en vivo.";
+    $("bloqueSig").style.display = "none";
+    $("notaUsuario").textContent = (simular ? "🧪 Estás simulado: toca el mapa para cambiar tu ubicación. " : "") +
+      "Toca la barrita de arriba para ocultar o mostrar este panel.";
+    return;
+  }
 
   // Punto de cada ruta más cercano a ti
   const cerca = {};
   RUTAS.forEach(r => { if (rutaVisible(r.id)) cerca[r.id] = proyectar(r, miPos); });
-  const hayCerca = Object.values(cerca).some(p => p.lateral <= CAMINAR_MAX);
+  // ¿Alguna ruta CON camiones pasa cerca de ti?
+  const hayCerca = cand.some(x => cerca[x.ruta.id].lateral <= CAMINAR_MAX);
 
   cand.forEach(x => {
     const p = cerca[x.ruta.id];
@@ -881,7 +902,8 @@ function infoUsuario(){
   const vivos = cand.filter(x => x.vivo).length;
   $("notaUsuario").textContent =
     (hayCerca ? "" : "⚠️ Ninguna ruta pasa a menos de 800 m de ti. ") +
-    `${cand.length} camiones activos (${vivos} en vivo, ${cand.length - vivos} simulados). ` +
+    (CAMIONES_SIMULADOS ? `${cand.length} camiones activos (${vivos} en vivo, ${cand.length - vivos} simulados). `
+                        : `${cand.length} ${cand.length === 1 ? "camión" : "camiones"} en servicio. `) +
     (simular ? "🧪 Estás simulado: toca el mapa para cambiar tu ubicación. " : "") +
     "Toca la barrita de arriba para ocultar o mostrar este panel.";
 }
