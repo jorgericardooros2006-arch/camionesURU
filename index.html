@@ -242,7 +242,7 @@
    CONFIGURACIÓN
    ========================================================= */
 const API_KEY = "AIzaSyAoBVSqVm-em3FPYrurL8c3huX-JdstDmo";
-const ITSU    = { lat: 19.4760, lng: -102.0725 };            // TecNM campus Uruapan (ITSU), La Basilia (aprox.)
+const ITSU    = { lat: 19.4755, lng: -102.0730 };            // TecNM campus Uruapan (ITSU), Carr. Uruapan–Carapan 5555
 const CENTRO  = { lat: 19.4206, lng: -102.0628 };            // Plaza principal (aprox.)
 const LIMITES = { norte: 19.50, sur: 19.35, este: -101.98, oeste: -102.13 };   // zona de Uruapan
 const VEL_PROMEDIO_KMH = 20;
@@ -267,10 +267,19 @@ let simular = true;                                            // true = el pasa
 /* Rutas DE PRUEBA dentro de la mancha urbana (coordenadas aproximadas, no son rutas oficiales).
    "paradas": paradas importantes; i = índice del punto en "puntos". */
 const RUTAS = [
-  { id:"r5", corto:"ITSU", nombre:"Ruta ITSU · Tec–Centro–Sur", color:"#0891b2", camiones:6, circuito:false,
-    puntos:[[ITSU.lat,ITSU.lng],[19.4513,-102.0747],[19.4369,-102.0713],[CENTRO.lat,CENTRO.lng],
-            [19.4110,-102.0600],[19.3990,-102.0560],[19.3860,-102.0600]],
-    paradas:[{nombre:"ITSU",i:0},{nombre:"La Basilia",i:1},{nombre:"Centro",i:3},{nombre:"ISSSTE",i:5},{nombre:"Soriana Sur",i:6}] },
+  /* Ruta 27 (ITSU): Tec → La Quinta → Centro → Cristo Rey → Univ. Don Vasco → Central de Autobuses → Balcones (base).
+     Coordenadas de Google Maps. */
+  { id:"r27", corto:"27", nombre:"Ruta 27 (ITSU) · Tec–Centro–Balcones", color:"#0891b2", camiones:6, circuito:false,
+    puntos:[[ITSU.lat,ITSU.lng],               // 0 · ITSU (TecNM)
+            [19.4513,-102.0747],               // 1 · bajando por la carretera a Carapan
+            [19.4314,-102.0729],               // 2 · La Quinta
+            [CENTRO.lat,CENTRO.lng],           // 3 · Centro
+            [19.4183,-102.0545],               // 4 · Cristo Rey (Av. Francisco Sarabia)
+            [19.4261,-102.0473],               // 5 · Universidad Don Vasco (Carr. Uruapan–Pátzcuaro)
+            [19.4267,-102.0423],               // 6 · Central de Autobuses
+            [19.4320,-102.0422]],              // 7 · Balcones (base)
+    paradas:[{nombre:"ITSU",i:0},{nombre:"La Quinta",i:2},{nombre:"Centro",i:3},{nombre:"Cristo Rey",i:4},
+             {nombre:"Univ. Don Vasco",i:5},{nombre:"Central de Autobuses",i:6},{nombre:"Balcones (base)",i:7}] },
   { id:"r1", corto:"1", nombre:"Ruta 1 · Centro–Toreo Bajo", color:"#e11d48", camiones:3, circuito:false,
     puntos:[[CENTRO.lat,CENTRO.lng],[19.4373,-102.0574],[19.4368,-102.0160],[19.4452,-102.0090]],
     paradas:[{nombre:"Centro",i:0},{nombre:"IMSS Zona 8",i:1},{nombre:"La Cofradía",i:2},{nombre:"Toreo Bajo",i:3}] },
