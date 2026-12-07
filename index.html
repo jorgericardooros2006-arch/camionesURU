@@ -268,23 +268,18 @@ let simular = true;                                            // true = el pasa
 /* Rutas DE PRUEBA dentro de la mancha urbana (coordenadas aproximadas, no son rutas oficiales).
    "paradas": paradas importantes; i = índice del punto en "puntos". */
 const RUTAS = [
-  /* Ruta 27 (ITSU) — circuito con coordenadas de Google Maps:
-     Ida:    Tec → La Quinta → Centro → Cristo Rey → sube directo a Balcones (base)
-     Vuelta: Balcones → Cristo Rey → sube al Centro por el SAT → La Quinta → Tec */
-  { id:"r27", corto:"27", nombre:"Ruta 27 (ITSU) · Tec–Centro–Balcones", color:"#0891b2", camiones:6, circuito:true,
+  /* Ruta 27 (ITSU) — coordenadas de Google Maps. Va y regresa por las mismas calles, pasando por el Centro:
+     Tec → La Quinta → SAT → Centro → Cristo Rey → Balcones (base) y de regreso igual. */
+  { id:"r27", corto:"27", nombre:"Ruta 27 (ITSU) · Tec–Centro–Balcones", color:"#0891b2", camiones:6, circuito:false,
     puntos:[[ITSU.lat,ITSU.lng],               // 0 · ITSU (TecNM)
-            [19.4513,-102.0747],               // 1 · bajando por la carretera a Carapan
+            [19.4513,-102.0747],               // 1 · carretera a Carapan
             [19.4314,-102.0729],               // 2 · La Quinta
-            [CENTRO.lat,CENTRO.lng],           // 3 · Centro
-            [19.4183,-102.0545],               // 4 · Cristo Rey (Av. Francisco Sarabia)
-            [19.4320,-102.0422],               // 5 · Balcones (base)
-            [19.4183,-102.0545],               // 6 · Cristo Rey (de regreso)
-            [19.4216,-102.0639],               // 7 · SAT (Av. Ocampo) — sube al Centro
-            [19.4314,-102.0729],               // 8 · La Quinta (de regreso)
-            [19.4513,-102.0747],               // 9 · subiendo por la carretera a Carapan
-            [ITSU.lat,ITSU.lng]],              // 10 · ITSU (cierra el circuito)
-    paradas:[{nombre:"ITSU",i:0},{nombre:"La Quinta",i:2},{nombre:"Centro",i:3},{nombre:"Cristo Rey",i:4},
-             {nombre:"Balcones (base)",i:5},{nombre:"Cristo Rey",i:6},{nombre:"SAT",i:7},{nombre:"La Quinta",i:8}] },
+            [19.4216,-102.0639],               // 3 · SAT (Av. Ocampo)
+            [CENTRO.lat,CENTRO.lng],           // 4 · Centro
+            [19.4183,-102.0545],               // 5 · Cristo Rey (Av. Francisco Sarabia)
+            [19.4320,-102.0422]],              // 6 · Balcones (base)
+    paradas:[{nombre:"ITSU",i:0},{nombre:"La Quinta",i:2},{nombre:"SAT",i:3},{nombre:"Centro",i:4},
+             {nombre:"Cristo Rey",i:5},{nombre:"Balcones (base)",i:6}] },
   { id:"r1", corto:"1", nombre:"Ruta 1 · Centro–Toreo Bajo", color:"#e11d48", camiones:3, circuito:false,
     puntos:[[CENTRO.lat,CENTRO.lng],[19.4373,-102.0574],[19.4368,-102.0160],[19.4452,-102.0090]],
     paradas:[{nombre:"Centro",i:0},{nombre:"IMSS Zona 8",i:1},{nombre:"La Cofradía",i:2},{nombre:"Toreo Bajo",i:3}] },
@@ -501,7 +496,7 @@ function centrarEnMi(){
 function trazarCalles(){
   let avisado = false;
   RUTAS.forEach(async r => {
-    const clave = "rutaCalles_v3_" + r.id + "_" + JSON.stringify(r.puntos);
+    const clave = "rutaCalles_v4_" + r.id + "_" + JSON.stringify(r.puntos);
     let camino = null;
     try { camino = JSON.parse(localStorage.getItem(clave)); } catch {}
     if (!camino) camino = await rutaGoogle(r).catch(e => { console.warn("Google Directions:", e); return null; });
@@ -542,7 +537,8 @@ async function rutaOSRM(r){
     let peor = -1, peorRatio = RODEO_MAX;
     data.routes[0].legs.forEach((leg, i) => {
       const recto = distancia({ lat: pts[i][0], lng: pts[i][1] }, { lat: pts[i+1][0], lng: pts[i+1][1] });
-      const ratio = leg.distance / Math.max(recto, 400);
+      if (recto < 800) return;                     // tramos cortos del Centro: las calles de un sentido alargan, no es rodeo
+      const ratio = leg.distance / recto;
       if (ratio > peorRatio) { peorRatio = ratio; peor = i; }
     });
     if (peor < 0 || pts.length <= 2) break;
