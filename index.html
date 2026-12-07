@@ -252,7 +252,15 @@ const CLAVE_CHOFER = "camionesUruapan_choferes_v2";
 /* ☁️ FIREBASE: para que el chofer y el pasajero se vean desde celulares distintos.
    Pega aquí la configuración de tu proyecto de Firebase (ver instrucciones).
    Mientras esté en null, la app funciona en MODO LOCAL (solo se comparte en este navegador). */
-const FIREBASE_CONFIG = null;
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCk3qFSMlDLior35daK6WclbBoeCep7p94",
+  authDomain: "camiones-uruapan.firebaseapp.com",
+  databaseURL: "https://camiones-uruapan-default-rtdb.firebaseio.com",
+  projectId: "camiones-uruapan",
+  storageBucket: "camiones-uruapan.firebasestorage.app",
+  messagingSenderId: "271049999506",
+  appId: "1:271049999506:web:3bd71dc604950a1c7d524b"
+};
 const FIREBASE_VER = "12.12.0";
 let simular = true;                                            // true = el pasajero aparece en el ITSU
 
